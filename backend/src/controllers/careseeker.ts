@@ -1,55 +1,65 @@
 import { Request, Response } from "express";
-import CareSeeker from "../models/careSeeker.js";
-import Job from "../models/job.js";
+import { getCareSeekerCache, setCareSeekerCache, deleteCareSeekerCache } from '../services/redisService.js';
+import ErrorHandler from '../utils/utility-class.js';
+import { TryCatch } from '../middlewares/error.js';
+import { CareSeeker } from "../models/careseeker.js";
+import { Job } from "../models/job.js";
 
-export const getCareSeekerProfile = async (req: Request, res: Response) => {
-  try {
-    const careSeeker = await CareSeeker.findOne({ user: req.user._id })
+export const getCareSeekerProfile = TryCatch(async (req: Request, res: Response) => {
+  const userId = req.user?._id.toString();
+
+  // Try to get from cache first
+  let careSeeker = await getCareSeekerCache(userId);
+
+  if (!careSeeker) {
+    // If not in cache, get from database
+    careSeeker = await CareSeeker.findOne({ user: userId })
       .populate("user", "email phoneNumber")
       .select("-__v");
-
-    if (!careSeeker) {
-      return res.status(404).json({ message: "Care seeker profile not found" });
+    
+    if (careSeeker) {
+      // Cache the result
+      await setCareSeekerCache(userId, careSeeker);
     }
-
-    return res.json(careSeeker);
-  } catch (error) {
-    console.error("Error fetching care seeker profile:", error);
-    return res.status(500).json({ message: "Error fetching profile" });
-  }
-};
-
-export const updateCareSeekerProfile = async (req: Request, res: Response) => {
-  const updates = Object.keys(req.body);
-  const allowedUpdates = ["patientDetails", "address", "emergencyContact"];
-  const isValid = updates.every((key) => allowedUpdates.includes(key));
-
-  if (!isValid) {
-    return res.status(400).json({ message: "Invalid updates" });
   }
 
-  try {
-    const careSeeker = await CareSeeker.findOne({ user: req.user._id });
-
-    if (!careSeeker) {
-      return res.status(404).json({ message: "Care seeker profile not found" });
-    }
-
-    updates.forEach((key) => {
-      (careSeeker as any)[key] = req.body[key];
-    });
-
-    await careSeeker.save();
-    return res.json(careSeeker);
-  } catch (error) {
-    console.error("Error updating care seeker profile:", error);
-    return res.status(500).json({ message: "Error updating profile" });
+  if (!careSeeker) {
+    throw new ErrorHandler('Care seeker profile not found', 404);
   }
-};
+
+  res.status(200).json({
+    success: true,
+    careSeeker
+  });
+});
+
+export const updateCareSeekerProfile = TryCatch(async (req: Request, res: Response) => {
+  const userId = req.user?._id.toString();
+  const updateData = req.body;
+
+  const careSeeker = await CareSeeker.findOneAndUpdate(
+    { user: userId },
+    { $set: updateData },
+    { new: true, runValidators: true }
+  );
+
+  if (!careSeeker) {
+    throw new ErrorHandler('Care seeker profile not found', 404);
+  }
+
+  // Update cache with new data
+  await setCareSeekerCache(userId, careSeeker);
+
+  res.status(200).json({
+    success: true,
+    message: 'Profile updated successfully',
+    careSeeker
+  });
+});
 
 export const createJob = async (req: Request, res: Response) => {
   try {
-    const careSeeker = await CareSeeker.findOne({ user: req.user._id });
+    const careSeeker = await CareSeeker.findOne({ user: req.user?._id });
 
     if (!careSeeker) {
       return res.status(404).json({ message: "Care seeker profile not found" });
@@ -72,24 +82,32 @@ export const createJob = async (req: Request, res: Response) => {
   }
 };
 
-export const getJobs = async (req: Request, res: Response) => {
-  try {
-    const careSeeker = await CareSeeker.findOne({ user: req.user._id });
+export const getJobs = TryCatch(async (req: Request, res: Response) => {
+  const userId = req.user?._id.toString();
 
-    if (!careSeeker) {
-      return res.status(404).json({ message: "Care seeker profile not found" });
+  // Try to get from cache first
+  let careSeeker = await getCareSeekerCache(userId);
+
+  if (!careSeeker) {
+    // If not in cache, get from database
+    careSeeker = await CareSeeker.findOne({ user: userId })
+      .populate("jobs");
+    
+    if (careSeeker) {
+      // Cache the result
+      await setCareSeekerCache(userId, careSeeker);
     }
-
-    const jobs = await Job.find({ careSeeker: careSeeker._id })
-      .populate("caregiver", "user")
-      .sort({ createdAt: -1 });
-
-    return res.json(jobs);
-  } catch (error) {
-    console.error("Error fetching jobs:", error);
-    return res.status(500).json({ message: "Error fetching jobs" });
   }
-};
+
+  if (!careSeeker) {
+    throw new ErrorHandler('Care seeker profile not found', 404);
+  }
+
+  res.status(200).json({
+    success: true,
+    jobs: careSeeker.jobs
+  });
+});
 
 export const updateJobStatus = async (req: Request, res: Response) => {
   const updates = Object.keys(req.body);
@@ -101,7 +119,7 @@ export const updateJobStatus = async (req: Request, res: Response) => {
   }
 
   try {
-    const careSeeker = await CareSeeker.findOne({ user: req.user._id });
+    const careSeeker = await CareSeeker.findOne({ user: req.user?._id });
 
     if (!careSeeker) {
       return res.status(404).json({ message: "Care seeker profile not found" });
@@ -124,6 +142,7 @@ export const updateJobStatus = async (req: Request, res: Response) => {
 
     if (job.status === "completed") {
       careSeeker.activeJobs = careSeeker.activeJobs.filter(
+        // @ts-ignore
         (id) => id.toString() !== job._id.toString()
       );
       careSeeker.completedJobs.push(job._id);
@@ -139,7 +158,7 @@ export const updateJobStatus = async (req: Request, res: Response) => {
 
 export const submitFeedback = async (req: Request, res: Response) => {
   try {
-    const careSeeker = await CareSeeker.findOne({ user: req.user._id });
+    const careSeeker = await CareSeeker.findOne({ user: req.user?._id });
 
     if (!careSeeker) {
       return res.status(404).json({ message: "Care seeker profile not found" });
@@ -172,3 +191,51 @@ export const submitFeedback = async (req: Request, res: Response) => {
     return res.status(500).json({ message: "Error submitting feedback" });
   }
 };
+
+export const updatePatientDetails = TryCatch(async (req: Request, res: Response) => {
+  const userId = req.user?._id.toString();
+  const { patientDetails } = req.body;
+
+  const careSeeker = await CareSeeker.findOneAndUpdate(
+    { user: userId },
+    { $set: { patientDetails } },
+    { new: true }
+  );
+
+  if (!careSeeker) {
+    throw new ErrorHandler('Care seeker profile not found', 404);
+  }
+
+  // Update cache with new data
+  await setCareSeekerCache(userId, careSeeker);
+
+  res.status(200).json({
+    success: true,
+    message: 'Patient details updated successfully',
+    patientDetails: careSeeker.patientDetails
+  });
+});
+
+export const updateEmergencyContact = TryCatch(async (req: Request, res: Response) => {
+  const userId = req.user?._id.toString();
+  const { emergencyContact } = req.body;
+
+  const careSeeker = await CareSeeker.findOneAndUpdate(
+    { user: userId },
+    { $set: { emergencyContact } },
+    { new: true }
+  );
+
+  if (!careSeeker) {
+    throw new ErrorHandler('Care seeker profile not found', 404);
+  }
+
+  // Update cache with new data
+  await setCareSeekerCache(userId, careSeeker);
+
+  res.status(200).json({
+    success: true,
+    message: 'Emergency contact updated successfully',
+    emergencyContact: careSeeker.emergencyContact
+  });
+});

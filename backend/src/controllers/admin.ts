@@ -1,8 +1,9 @@
 import { Request, Response } from "express";
-import User from "../models/user.js";
-import Caregiver from "../models/caregiver.js";
-import CareSeeker from "../models/careseeker.js";
-import Module from "../models/module.js";
+
+import { User } from "../models/user.js";
+import { Caregiver } from "../models/caregiver.js";
+import { CareSeeker } from "../models/careseeker.js";
+import { Module } from "../models/module.js";
 
 export const getAllUsers = async (req: Request, res: Response) => {
   try {
@@ -95,7 +96,7 @@ export const processExamResult = async (req: Request, res: Response) => {
 
 export const createModule = async (req: Request, res: Response) => {
   try {
-    const module = new Module({ ...req.body, createdBy: req.user._id });
+    const module = new Module({ ...req.body, createdBy: req.user?._id });
     await module.save();
     return res.status(201).json(module);
   } catch (error) {

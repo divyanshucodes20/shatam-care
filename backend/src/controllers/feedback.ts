@@ -1,35 +1,64 @@
 import { NextFunction, Request, Response } from "express";
-import Job from "../models/job.js";
-import Caregiver from "../models/caregiver.js";
-import CareSeeker from "../models/careseeker.js";
+import { Job } from "../models/job.js";
+import { Caregiver } from "../models/caregiver.js";
+import { CareSeeker } from "../models/careseeker.js";
 import { TryCatch } from "../middlewares/error.js";
 import ErrorHandler from "../utils/utility-class.js";
+import jwt from "jsonwebtoken";
+import { User } from "../models/user.js";
 
 // Get feedback for a specific job
-export const getJobFeedback = async (req: Request, res: Response) => {
-  try {
-    const job = await Job.findById(req.params.jobId)
-      .populate("caregiver", "user")
-      .populate("careSeeker", "user");
+export const getJobFeedback = TryCatch(async (req: Request, res: Response) => {
+  const { jobId } = req.params;
 
-    if (!job) {
-      return res.status(404).json({ message: "Job not found" });
-    }
-
-    const isAuthorized =
-      req.user.role === "admin" ||
-      (req.user.role === "caregiver" && job.caregiver?.user.toString() === req.user._id.toString()) ||
-      (req.user.role === "careseeker" && job.careSeeker?.user.toString() === req.user._id.toString());
-
-    if (!isAuthorized) {
-      return res.status(403).json({ message: "Not authorized to view this feedback" });
-    }
-
-    res.json(job.feedback);
-  } catch (error: any) {
-    res.status(500).json({ message: "Error fetching feedback", error: error.message });
+  const job = await Job.findById(jobId);
+  if (!job) {
+    throw new ErrorHandler("Job not found", 404);
   }
-};
+
+  const isAuthorized =
+    req.user?.role === "admin" ||
+    (req.user?.role === "caregiver" && job.caregiver?.user.toString() === req.user?._id.toString()) ||
+    (req.user?.role === "careseeker" && job.careSeeker?.user.toString() === req.user?._id.toString());
+
+  if (!isAuthorized) {
+    throw new ErrorHandler("Not authorized to view feedback", 403);
+  }
+
+  res.status(200).json({
+    success: true,
+    feedback: job.feedback
+  });
+});
+
+// Get all feedback for a user
+export const getUserFeedback = TryCatch(async (req: Request, res: Response) => {
+  const userId = req.user?._id;
+  if (!userId) {
+    throw new ErrorHandler("User not authenticated", 401);
+  }
+
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new ErrorHandler("User not found", 404);
+  }
+
+  let jobs;
+  if (user.role === "caregiver") {
+    jobs = await Job.find({ caregiver: userId })
+      .populate("careSeeker", "user patientDetails")
+      .select("feedback");
+  } else if (user.role === "careseeker") {
+    jobs = await Job.find({ careSeeker: userId })
+      .populate("caregiver", "user")
+      .select("feedback");
+  }
+
+  res.status(200).json({
+    success: true,
+    feedback: jobs?.map(job => job.feedback) || []
+  });
+});
 
 // Get all feedback for a caregiver
 export const getFeedbackForCaregiver = async (req: Request, res: Response) => {
@@ -102,6 +131,7 @@ export const getCareSeekerRating = async (req: Request, res: Response) => {
     res.status(500).json({ message: "Error fetching care seeker rating", error: error.message });
   }
 };
+
 export const auth = TryCatch(async (req: Request, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
 

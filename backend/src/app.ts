@@ -1,75 +1,76 @@
-import express from "express";
-import { connectDB, connectRedis } from "./utils/features.js";
-import { errorMiddleware } from "./middlewares/error.js";
-import { config } from "dotenv";
-import morgan from "morgan";
-import Stripe from "stripe";
-import cors from "cors";
-import { v2 as cloudinary } from "cloudinary";
-import { Resend } from 'resend';
-import contactRoutes from "./routes/contact.js";
-import adminRoutes from "./routes/admin.js";
-import authRoutes from "./routes/auth.js";
-import caregiverRoutes from "./routes/caregiver.js";
-import careseekerRouters from "./routes/careseeker.js";
-import feedbackRoutes from "./routes/feedback.js";
-import jobRoutes from "./routes/job.js";
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import mongoose from 'mongoose';
+import { errorMiddleware } from './middlewares/error.js';
+import twilio from 'twilio';
+import { Redis } from 'ioredis';
 
-config({
-  path: "./.env",
-});
+// Load environment variables
+dotenv.config();
 
-const port = process.env.PORT || 4000;
-const mongoURI = process.env.MONGO_URI || "";
-const stripeKey = process.env.STRIPE_KEY || "";
-const redisURI = process.env.REDIS_URI || "";
-const clientURL = process.env.CLIENT_URL || "";
-
-connectDB(mongoURI);
-export const redis = connectRedis(redisURI);
-
-export const resend = new Resend(process.env.RESEND_KEY);
-
-cloudinary.config({
-  cloud_name: process.env.CLOUD_NAME,
-  api_key: process.env.CLOUD_API_KEY,
-  api_secret: process.env.CLOUD_API_SECRET,
-});
-
-export const stripe = new Stripe(stripeKey);
+// Import routes
+import authRoutes from './routes/auth.js';
+import jobRoutes from './routes/job.js';
+import caregiverRoutes from './routes/caregiver.js';
+import careSeekerRoutes from './routes/careseeker.js';
+import feedbackRoutes from './routes/feedback.js';
+import adminRoutes from './routes/admin.js';
 
 const app = express();
 
+// Middleware
+app.use(cors());
 app.use(express.json());
-app.use(morgan("dev"));
-app.use(
-  cors({
-    origin: [clientURL],
-    methods: ["GET", "POST", "PUT", "DELETE"],
-    credentials: true,
-  })
-);
 
-app.get("/", (req, res) => {
-  res.send("API Working with /api/v1");
-});
+// Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/jobs', jobRoutes);
+app.use('/api/caregivers', caregiverRoutes);
+app.use('/api/careseekers', careSeekerRoutes);
+app.use('/api/feedback', feedbackRoutes);
+app.use('/api/admin', adminRoutes);
 
-
-// Using Routes
-
-app.use("/api/v1/contact", contactRoutes);
-app.use("/api/v1/admin",adminRoutes);
-app.use("/api/v1/auth", authRoutes);
-app.use("/api/v1/caregiver", caregiverRoutes);
-app.use("/api/v1/careseeker", careseekerRouters);
-app.use("/api/v1/feedback", feedbackRoutes);
-app.use("/api/v1/job", jobRoutes);
-
-
-
-app.use("/uploads", express.static("uploads"));
+// Error handling middleware
 app.use(errorMiddleware);
 
-app.listen(port, () => {
-  console.log(`Express is working on http://localhost:${port}`);
+// Connect to MongoDB
+const MONGODB_URI = process.env.MONGODB_URI;
+console.log(MONGODB_URI);
+if (!MONGODB_URI) {
+  throw new Error('MongoDB URI is not configured. Please check your .env file.');
+}
+
+// Initialize Twilio
+export const accountSid = process.env.TWILIO_ACCOUNT_SID!;
+export const authToken = process.env.TWILIO_AUTH_TOKEN!;
+export const twilioPhone = process.env.TWILIO_PHONE!;
+export const Twilioclient = twilio(accountSid, authToken);
+
+// Initialize Redis
+const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
+export const redis = new Redis(REDIS_URL);
+
+redis.on('connect', () => {
+  console.log('Connected to Redis');
+});
+
+redis.on('error', (err: Error) => {
+  console.error('Redis connection error:', err);
+});
+
+// Connect to MongoDB
+mongoose
+  .connect(MONGODB_URI)
+  .then(() => {
+    console.log('Connected to MongoDB');
+  })
+  .catch((error) => {
+    console.error('MongoDB connection error:', error);
+  });
+
+// Start server
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`Server is running on port ${PORT}`);
 });

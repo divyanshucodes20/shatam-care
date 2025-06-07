@@ -4,20 +4,25 @@ import {
   applyForJob,
   getMyJobs,
   updateJobStatus,
-  submitCareSeekerFeedback,
+  submitFeedback
 } from "../controllers/job.js";
-import { auth } from "../middlewares/auth.js";
-import { caregiverOnly } from "../middlewares/auth.js";
+import { authenticate } from "../middlewares/auth.js";
+import { authorize } from "../middlewares/authorize.js";
 
 const router = express.Router();
 
-// All routes require auth + caregiverOnly
-router.use(auth, caregiverOnly);
-
+// Public routes
 router.get("/available", getAvailableJobs);
-router.post("/:jobId/apply", applyForJob);
-router.get("/my-jobs", getMyJobs);
-router.patch("/:jobId/status", updateJobStatus);
-router.post("/:jobId/feedback", submitCareSeekerFeedback);
+
+// Protected routes
+router.use(authenticate);
+
+// Caregiver routes
+router.post("/:jobId/apply", authorize("caregiver"), applyForJob);
+router.get("/my-jobs", authorize("caregiver"), getMyJobs);
+router.patch("/:jobId/status", authorize("caregiver"), updateJobStatus);
+
+// Feedback routes (accessible by both caregiver and care seeker)
+router.post("/:jobId/feedback", authorize(["caregiver", "careseeker"]), submitFeedback);
 
 export default router;
