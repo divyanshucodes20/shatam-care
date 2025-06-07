@@ -2,7 +2,7 @@ import mongoose, { Schema, Document } from "mongoose";
 
 export interface ContactDocument extends Document {
   name: string;
-  email: string;
+  number: string;
   subject: string;
   message: string;
   createdAt: Date;
@@ -15,13 +15,16 @@ const ContactSchema = new Schema<ContactDocument>(
       required: [true, "Name is required"],
       trim: true,
     },
-    email: {
+    number: {
       type: String,
-      required: [true, "Email is required"],
-      match: [
-        /^\S+@\S+\.\S+$/,
-        "Please use a valid email address",
-      ],
+      required: [true, "Number is required"],
+      trim: true,
+      validate: {
+        validator: function (v: string) {
+          return /^\d{10}$/.test(v); // Validate for a 10-digit number
+        },
+        message: "Number must be a valid 10-digit number",
+      },
     },
     subject: {
       type: String,

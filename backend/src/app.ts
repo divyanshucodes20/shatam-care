@@ -8,6 +8,12 @@ import cors from "cors";
 import { v2 as cloudinary } from "cloudinary";
 import { Resend } from 'resend';
 import contactRoutes from "./routes/contact.js";
+import adminRoutes from "./routes/admin.js";
+import authRoutes from "./routes/auth.js";
+import caregiverRoutes from "./routes/caregiver.js";
+import careseekerRouters from "./routes/careseeker.js";
+import feedbackRoutes from "./routes/feedback.js";
+import jobRoutes from "./routes/job.js";
 
 config({
   path: "./.env",
@@ -18,7 +24,6 @@ const mongoURI = process.env.MONGO_URI || "";
 const stripeKey = process.env.STRIPE_KEY || "";
 const redisURI = process.env.REDIS_URI || "";
 const clientURL = process.env.CLIENT_URL || "";
-export const redisTTL = process.env.REDIS_TTL || 60 * 60 * 4;
 
 connectDB(mongoURI);
 export const redis = connectRedis(redisURI);
@@ -53,6 +58,14 @@ app.get("/", (req, res) => {
 // Using Routes
 
 app.use("/api/v1/contact", contactRoutes);
+app.use("/api/v1/admin",adminRoutes);
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/caregiver", caregiverRoutes);
+app.use("/api/v1/careseeker", careseekerRouters);
+app.use("/api/v1/feedback", feedbackRoutes);
+app.use("/api/v1/job", jobRoutes);
+
+
 
 app.use("/uploads", express.static("uploads"));
 app.use(errorMiddleware);
