@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import CareSeeker from "../models/careseeker.js";
+import CareSeeker from "../models/careSeeker.js";
 import Job from "../models/job.js";
 
 export const getCareSeekerProfile = async (req: Request, res: Response) => {
