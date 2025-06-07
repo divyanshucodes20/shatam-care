@@ -98,12 +98,14 @@ const JobSchema = new Schema<JobDocument>(
         required: true,
         validate: {
           validator: function(v: number[]) {
-            return v.length === 2; // Ensure exactly 2 coordinates [longitude, latitude]
+            return v.length === 2 && 
+                   v[0] >= -180 && v[0] <= 180 && // longitude validation
+                   v[1] >= -90 && v[1] <= 90;     // latitude validation
           },
-          message: 'Coordinates must contain exactly 2 numbers [longitude, latitude]'
+          message: 'Coordinates must be valid [longitude, latitude] values'
         }
       }
-    } as any, // Type assertion to fix nested 'type' property TypeScript error
+    },
     compensation: { 
       type: Number, 
       required: true,

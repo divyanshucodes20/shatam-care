@@ -32,8 +32,11 @@ UserSchema.pre('save', async function (next) {
   next();
 });
 
-UserSchema.methods.comparePassword = async function (candidatePassword: string) {
+UserSchema.methods.comparePassword = async function (candidatePassword: string): Promise<boolean> {
   return bcrypt.compare(candidatePassword, this.password);
 };
 
-export const User = mongoose.model<UserDocument>('User', UserSchema);
+// Prevent model overwrite in development
+export const User = 
+  mongoose.models.User || 
+  mongoose.model<UserDocument>('User', UserSchema);
