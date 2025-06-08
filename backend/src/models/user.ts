@@ -12,13 +12,6 @@ export interface UserDocument extends Document {
 
 const UserSchema = new Schema<UserDocument>(
   {
-    email: { 
-      type: String, 
-      required: true, 
-      unique: true, 
-      trim: true, 
-      lowercase: true 
-    },
     phoneNumber: { 
       type: String, 
       required: true, 

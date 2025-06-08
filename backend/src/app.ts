@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { errorMiddleware } from './middlewares/error.js';
 import twilio from 'twilio';
 import { Redis } from 'ioredis';
+import morgan from 'morgan';
 
 // Load environment variables
 dotenv.config();
@@ -22,6 +23,7 @@ const app = express();
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use(morgan("dev"));
 
 // Routes
 app.use('/api/auth', authRoutes);

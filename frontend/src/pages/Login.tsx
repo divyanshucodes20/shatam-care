@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import api from '@/lib/api';
+// import api from '@/lib/api'; // Remove this line if not needed elsewhere
 import { useNotifications } from '@/context/NotificationContext';
 
 // Define form validation schemas
@@ -55,6 +55,8 @@ type PhoneFormValues = z.infer<typeof phoneFormSchema>;
 type SignupPhoneFormValues = z.infer<typeof signupPhoneFormSchema>;
 type SignupFormValues = z.infer<typeof signupFormSchema>;
 
+const API_BASE_URL = 'http://localhost:5001/api/auth'; // Hardcoded backend URL
+
 const Login = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -68,7 +70,7 @@ const Login = () => {
   const [otpValue, setOtpValue] = useState('');
   const [resendTimer, setResendTimer] = useState(0);
   const [timerInterval, setTimerInterval] = useState<NodeJS.Timeout | null>(null);
-  
+
   // Create refs for OTP inputs
   const loginOtpInputRef = useRef<HTMLInputElement>(null);
   const signupOtpInputRef = useRef<HTMLInputElement>(null);
@@ -77,10 +79,10 @@ const Login = () => {
   useEffect(() => {
     if (verificationStep === 'otp') {
       setOtpValue('');
-      
+
       // Start resend timer
       startResendTimer();
-      
+
       // Focus the appropriate OTP input
       setTimeout(() => {
         if (activeTab === 'login' && loginOtpInputRef.current) {
@@ -92,7 +94,7 @@ const Login = () => {
         }
       }, 100);
     }
-    
+
     // Cleanup timer when component unmounts
     return () => {
       if (timerInterval) {
@@ -100,16 +102,16 @@ const Login = () => {
       }
     };
   }, [verificationStep, activeTab]);
-  
+
   // Start 30-second resend timer
   const startResendTimer = () => {
     // Clear any existing timer
     if (timerInterval) {
       clearInterval(timerInterval);
     }
-    
+
     setResendTimer(30);
-    
+
     const interval = setInterval(() => {
       setResendTimer(prev => {
         if (prev <= 1) {
@@ -119,10 +121,10 @@ const Login = () => {
         return prev - 1;
       });
     }, 1000);
-    
+
     setTimerInterval(interval);
   };
-  
+
   // Initialize phone form for login
   const loginPhoneForm = useForm<PhoneFormValues>({
     resolver: zodResolver(phoneFormSchema),
@@ -159,7 +161,7 @@ const Login = () => {
   // Handle phone form submission for login
   const onLoginPhoneSubmit = async (values: PhoneFormValues) => {
     setIsLoading(true);
-    
+
     try {
       // Validate phone number format
       if (!/^\d{10,15}$/.test(values.phone)) {
@@ -171,28 +173,42 @@ const Login = () => {
         setIsLoading(false);
         return;
       }
-      
-      // In a real app, this would send an OTP to the user's phone
-      // For demo purposes, we'll simulate sending an OTP
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
+
+      // Call backend to request OTP for login
+      const response = await fetch(`${API_BASE_URL}/request-otp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ phoneNumber: "+91"+values.phone }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        // If user not found during login OTP request, it might be a new user
+        if (response.status === 404) {
+          setIsNewUser(true); // Mark as new user to show signup form after OTP
+        } else {
+          throw new Error(data.message || "Failed to send OTP");
+        }
+      } else {
+        setIsNewUser(false); // Existing user
+      }
+
       // Save phone and role for the next step
       setPhoneData({
-        phone: values.phone,
+        phone: "+91" + values.phone, // Assuming Indian phone number format
         role: values.role,
-        name: '',
+        name: '', // Not needed for login phone submit
       });
-      
-      // Check if user exists (in a real app, this would be a server check)
-      const isExistingUser = Math.random() > 0.3; // Simulate random new/existing user
-      setIsNewUser(!isExistingUser);
-      
+
       // Reset OTP input before showing OTP step
       setOtpValue('');
-      
+
       // Show OTP verification step
       setVerificationStep('otp');
-      
+
       toast({
         title: "OTP Sent",
         description: "A 6-digit verification code has been sent to your phone.",
@@ -212,7 +228,7 @@ const Login = () => {
   // Handle phone form submission for signup
   const onSignupPhoneSubmit = async (values: SignupPhoneFormValues) => {
     setIsLoading(true);
-    
+
     try {
       // Validate phone number format
       if (!/^\d{10,15}$/.test(values.phone)) {
@@ -224,24 +240,41 @@ const Login = () => {
         setIsLoading(false);
         return;
       }
-      
-      // In a real app, this would send an OTP to the user's phone
-      // For demo purposes, we'll simulate sending an OTP
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
+
+      // Call backend to register user and request OTP
+      const response = await fetch(`${API_BASE_URL}/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: `${values.name.toLowerCase().replace(/\s/g, '')}@example.com`, // Example email, you might need an actual email input
+          phoneNumber: values.phone,
+          role: values.role,
+          gender: 'prefer-not-to-say', // Example gender, you might need a gender input
+          name: values.name, // Pass name to backend for new user creation
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to send OTP for signup");
+      }
+
       // Save phone, name and role for the next step
       setPhoneData({
-        phone: values.phone,
+        phone: "+91" + values.phone, // Assuming Indian phone number format
         role: values.role,
         name: values.name,
       });
-      
+
       // Reset OTP input before showing OTP step
       setOtpValue('');
-      
+
       // Show OTP verification step
       setVerificationStep('otp');
-      
+
       toast({
         title: "OTP Sent",
         description: "A 6-digit verification code has been sent to your phone.",
@@ -249,8 +282,8 @@ const Login = () => {
     } catch (error) {
       console.error(error);
       toast({
-        title: "Failed to Send OTP",
-        description: error instanceof Error ? error.message : "Please check your phone number and try again.",
+        title: "Registration Failed",
+        description: error instanceof Error ? error.message : "Please check your details and try again.",
         variant: "destructive",
       });
     } finally {
@@ -262,7 +295,7 @@ const Login = () => {
   const onOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    
+
     try {
       // Validate OTP format
       if (!/^\d{6}$/.test(otpValue)) {
@@ -274,48 +307,71 @@ const Login = () => {
         setIsLoading(false);
         return;
       }
-      
-      // In a real app, this would verify the OTP with the server
-      // For demo purposes, any 6-digit code works
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
+
+      // Call backend to verify OTP
+      const response = await fetch(`${API_BASE_URL}/verify-otp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          phoneNumber: phoneData.phone,
+          otp: otpValue,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Invalid OTP");
+      }
+
       if (activeTab === "login") {
-        // If this is a new user, show the sign-up form
+        // If this was a new user initially identified by the login OTP request
         if (isNewUser) {
           setActiveTab("signup");
           signupForm.setValue("phone", phoneData.phone);
           signupForm.setValue("role", phoneData.role as any);
+          signupForm.setValue("name", phoneData.name); // Set name from phoneData if available
+          setSignupPhoneVerified(true); // Mark phone as verified for signup form
           setVerificationStep('phone'); // Reset for next time
           setIsLoading(false);
+          toast({
+            title: "Phone Verified",
+            description: "Your phone number has been verified. Please complete your profile.",
+          });
           return;
         }
-        
+
         // For existing users, log them in
-        const user = await api.loginWithOtp(phoneData.phone, otpValue, phoneData.role);
-        
-        // Save user to localStorage
+        // The backend `verifyOTPAndLogin` now returns the user and token
+        const user = data.user;
+        const token = data.token;
+
+        // Save user and token to localStorage
         localStorage.setItem("user", JSON.stringify(user));
-        
+        localStorage.setItem("token", token); // Store the JWT token
+
         // Generate mock notifications for this user
-        generateNotifications(phoneData.role);
-        
+        generateNotifications(user.role);
+
         toast({
           title: "Login Successful",
-          description: `Welcome back, ${user.name}!`,
+          description: `Welcome back, ${user.name || user.phoneNumber}!`,
         });
-        
+
         // Redirect to appropriate dashboard
-        navigate(`/dashboard/${phoneData.role}`);
+        navigate(`/dashboard/${user.role}`);
       } else {
         // For signup flow, mark phone as verified and show the full signup form
         setSignupPhoneVerified(true);
         setVerificationStep('phone');
-        
+
         // Pre-fill the signup form with the verified phone and name
         signupForm.setValue("phone", phoneData.phone);
         signupForm.setValue("role", phoneData.role as any);
         signupForm.setValue("name", phoneData.name);
-        
+
         toast({
           title: "Phone Verified",
           description: "Your phone number has been verified. Please complete your profile.",
@@ -343,30 +399,36 @@ const Login = () => {
       });
       return;
     }
-    
+
     setIsLoading(true);
-    
+
     try {
-      // Create a user with phone number
+      // Since the user is already registered and phone verified at onSignupPhoneSubmit step,
+      // this step should ideally just update user profile if there are additional fields.
+      // For this example, we'll assume the user is already "created" in the backend.
+      // If your backend `register` endpoint handles all user fields including location,
+      // you might not need a separate `signupForm` submission here or you would call an update user endpoint.
+
+      // For demonstration, we'll simulate setting the user in localStorage
       const user = {
-        id: crypto.randomUUID(),
+        id: crypto.randomUUID(), // In a real app, this would come from the backend after registration
         name: values.name,
         role: values.role,
-        phone: values.phone,
+        phone: "+91" + values.phone, // Assuming Indian phone number format
         location: values.location || "Mumbai, India",
       };
-      
+
       // Save user to localStorage
       localStorage.setItem("user", JSON.stringify(user));
-      
+
       // Generate mock notifications for this user
       generateNotifications(values.role);
-      
+
       toast({
         title: "Registration Successful",
         description: `Welcome to Shatam, ${values.name}!`,
       });
-      
+
       // Redirect to appropriate dashboard
       navigate(`/dashboard/${values.role}`);
     } catch (error) {
@@ -381,14 +443,51 @@ const Login = () => {
     }
   };
 
-  // For demo purposes, any 6-digit OTP works
-  const resendOtp = () => {
+  // Resend OTP
+  const resendOtp = async () => {
     setOtpValue('');
-    startResendTimer();
-    toast({
-      title: "OTP Resent",
-      description: "A new verification code has been sent to your phone.",
-    });
+    try {
+      let endpoint = '';
+      let body = {};
+
+      if (activeTab === 'login') {
+        endpoint = `${API_BASE_URL}/request-otp`;
+        body = { phoneNumber: phoneData.phone };
+      } else {
+        // For signup, if the user already exists (registered), we can request a new OTP for verification.
+        // If it's a completely new registration, the previous onSignupPhoneSubmit already sent one.
+        // Assuming the user might have registered but not verified, they can request OTP again.
+        endpoint = `${API_BASE_URL}/request-otp`; // Or a specific resend-otp for registered users if available
+        body = { phoneNumber: phoneData.phone };
+      }
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to resend OTP");
+      }
+
+      startResendTimer();
+      toast({
+        title: "OTP Resent",
+        description: "A new verification code has been sent to your phone.",
+      });
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: "Failed to Resend OTP",
+        description: error instanceof Error ? error.message : "Please try again later.",
+        variant: "destructive",
+      });
+    }
   };
 
   // Handle tab change
@@ -397,6 +496,9 @@ const Login = () => {
     setVerificationStep('phone');
     setSignupPhoneVerified(false);
     setOtpValue('');
+    loginPhoneForm.reset(); // Reset login form fields
+    signupPhoneForm.reset(); // Reset signup phone form fields
+    signupForm.reset(); // Reset full signup form fields
   };
 
   return (

@@ -87,16 +87,16 @@ export const verifyOTPAndLogin = async (req: Request, res: Response) => {
 
 export const register = async (req: Request, res: Response) => {
   try {
-    const { email, phoneNumber, role, gender } = req.body;
+    const { phoneNumber, role, gender } = req.body;
 
     // Validate required fields
-    if (!email || !phoneNumber || !role || !gender) {
+    if (!phoneNumber || !role || !gender) {
       return res.status(400).json({ message: 'All fields are required' });
     }
 
     // Check if user already exists
     const existingUser = await User.findOne({
-      $or: [{ email }, { phoneNumber }]
+      $or: [{ phoneNumber }]
     });
 
     if (existingUser) {
@@ -105,10 +105,9 @@ export const register = async (req: Request, res: Response) => {
 
     // Create new user
     const user = await User.create({
-      email,
       phoneNumber,
       role,
-      gender
+      gender:"Male"
     });
 
     // Send OTP for verification
