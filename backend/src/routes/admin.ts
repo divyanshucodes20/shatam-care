@@ -11,9 +11,12 @@ import {
 } from "../controllers/admin.js";
 
 import { adminOnly } from "../middlewares/auth.js";
+import { triggerSOS } from "../controllers/sos.js";
 
 const router = express.Router();
 
+
+router.post("/sos",triggerSOS);
 // Route: /api/v1/admin/users
 router.get("/users", adminOnly, getAllUsers);
 

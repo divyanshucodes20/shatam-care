@@ -48,6 +48,27 @@ const DashboardLayout = () => {
       }
     }
   }, []);
+  const handleSOS = async () => {
+  try {
+    const res = await fetch("http://localhost:5001/api/admin/sos", {
+      method: "POST",
+    });
+
+    const data = await res.json();
+    toast({
+      variant: "success",
+      title: "SOS Triggered",
+      description:"SOS alert has been triggered successfully.",
+    });
+  } catch (error: any) {
+    toast({
+      variant: "destructive",
+      title: "SOS Failed",
+      description: error.message || "Something went wrong.",
+    });
+  }
+};
+
 
   // Sidebar navigation items
   const sidebarItems = [
@@ -176,6 +197,14 @@ const DashboardLayout = () => {
               onMarkAllAsRead={markAllAsRead}
               onDelete={deleteNotification}
             />
+            <Button
+  variant="destructive"
+  onClick={handleSOS}
+  className="text-white"
+>
+  Trigger SOS
+</Button>
+
 
             {/* User Menu */}
             <DropdownMenu>
