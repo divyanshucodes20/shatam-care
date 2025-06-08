@@ -4,9 +4,10 @@ import ErrorHandler from '../utils/utility-class.js';
 import { TryCatch } from '../middlewares/error.js';
 import { CareSeeker } from "../models/careseeker.js";
 import { Job } from "../models/job.js";
+import { Caregiver } from "../models/caregiver.js";
 
 export const getCareSeekerProfile = TryCatch(async (req: Request, res: Response) => {
-  const userId = req.user?._id.toString();
+  const userId = (req.user as { _id: string })._id.toString();
 
   // Try to get from cache first
   let careSeeker = await getCareSeekerCache(userId);
@@ -34,7 +35,7 @@ export const getCareSeekerProfile = TryCatch(async (req: Request, res: Response)
 });
 
 export const updateCareSeekerProfile = TryCatch(async (req: Request, res: Response) => {
-  const userId = req.user?._id.toString();
+  const userId = (req.user as { _id: string })._id.toString();
   const updateData = req.body;
 
   const careSeeker = await CareSeeker.findOneAndUpdate(
@@ -83,7 +84,7 @@ export const createJob = async (req: Request, res: Response) => {
 };
 
 export const getJobs = TryCatch(async (req: Request, res: Response) => {
-  const userId = req.user?._id.toString();
+  const userId = (req.user as { _id: string })?._id.toString();
 
   // Try to get from cache first
   let careSeeker = await getCareSeekerCache(userId);
@@ -193,7 +194,7 @@ export const submitFeedback = async (req: Request, res: Response) => {
 };
 
 export const updatePatientDetails = TryCatch(async (req: Request, res: Response) => {
-  const userId = req.user?._id.toString();
+  const userId = (req.user as { _id: string })?._id.toString();
   const { patientDetails } = req.body;
 
   const careSeeker = await CareSeeker.findOneAndUpdate(
@@ -217,7 +218,7 @@ export const updatePatientDetails = TryCatch(async (req: Request, res: Response)
 });
 
 export const updateEmergencyContact = TryCatch(async (req: Request, res: Response) => {
-  const userId = req.user?._id.toString();
+  const userId = (req.user as { _id: string })?._id.toString();
   const { emergencyContact } = req.body;
 
   const careSeeker = await CareSeeker.findOneAndUpdate(
@@ -237,5 +238,89 @@ export const updateEmergencyContact = TryCatch(async (req: Request, res: Respons
     success: true,
     message: 'Emergency contact updated successfully',
     emergencyContact: careSeeker.emergencyContact
+  });
+});
+export const matchBestCaregivers = TryCatch(async (req: Request, res: Response) => {
+  const userId = (req.user as { _id: string })?._id.toString();
+
+  const careSeeker = await CareSeeker.findOne({ user: userId });
+  if (!careSeeker) throw new ErrorHandler('Care seeker profile not found', 404);
+
+  const { patientDetails } = careSeeker;
+
+  // Fetch caregivers
+  const caregivers = await Caregiver.find();
+
+  // Scoring function
+  const ranked = caregivers.map((cg) => {
+    let score = 0;
+
+    // Match medical conditions to certifications
+    interface PatientDetails {
+      specialRequirements: string[];
+      [key: string]: any;
+    }
+
+    interface CaregiverType {
+      _id: string;
+      certifications: string[];
+      experience: number;
+      rating: number;
+      level: string;
+      availability: { day: string }[];
+      [key: string]: any;
+    }
+
+    const matchesSpecials: number = (patientDetails as PatientDetails).specialRequirements.filter((req: string) =>
+      (cg as CaregiverType).certifications.includes(req)
+    ).length;
+    score += matchesSpecials * 10;
+
+    // Experience boost
+    score += cg.experience * 2;
+
+    // Rating boost
+    score += cg.rating * 5;
+
+    // Level multiplier (higher level = more weight)
+    const levelWeights: Record<string, number> = {
+      learner: 0,
+      level1: 1,
+      level2: 2,
+      level3: 3,
+      level4: 4,
+      level5: 5,
+    };
+    score += (levelWeights[cg.level] || 0) * 5;
+
+    // Availability overlap (optional)
+    interface Availability {
+      day: string;
+      [key: string]: any;
+    }
+    const availabilityScore: number = (cg.availability as Availability[]).some((av: Availability) => 
+      ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].includes(av.day)
+    ) ? 5 : 0;
+    score += availabilityScore;
+
+    return { caregiver: cg, score };
+  });
+
+  // Sort caregivers by score descending
+  ranked.sort((a, b) => b.score - a.score);
+
+  // Return top 5 matches
+  res.status(200).json({
+    success: true,
+    message: 'Top matched caregivers retrieved successfully',
+    matches: ranked.slice(0, 5).map(({ caregiver, score }) => ({
+      caregiverId: caregiver._id,
+      score,
+      level: caregiver.level,
+      rating: caregiver.rating,
+      experience: caregiver.experience,
+      certifications: caregiver.certifications,
+      availability: caregiver.availability,
+    })),
   });
 });

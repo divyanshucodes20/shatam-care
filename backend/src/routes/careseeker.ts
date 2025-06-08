@@ -6,6 +6,7 @@ import {
   getJobs,
   updateJobStatus,
   submitFeedback,
+  matchBestCaregivers,
 } from "../controllers/careseeker.js";
 import { careseekerOnly } from "../middlewares/auth.js";
 
@@ -22,5 +23,6 @@ router.get("/jobs", getJobs);
 router.patch("/jobs/:jobId", updateJobStatus);
 
 router.post("/jobs/:jobId/feedback", submitFeedback);
+router.get("/matched-caregivers",matchBestCaregivers);
 
 export default router;
